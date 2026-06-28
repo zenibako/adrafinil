@@ -292,9 +292,35 @@ struct HookInstallerTests {
 
         let path = home.path + "/.config/opencode/plugins/adrafinil.ts"
         let ts = try String(contentsOfFile: path, encoding: .utf8)
+        #expect(ts.contains("@opencode-ai/plugin"), "plugin should import the OpenCode tool helper")
         #expect(ts.contains("event.properties.info.id"), "must use the correct session-id accessor")
         #expect(!ts.contains("session.idle"), "must not release on the per-turn session.idle event")
         #expect(ts.contains("session.created"))
+        #expect(!ts.contains("keep_awake"), "plain hook install should not also force-enable self-hold tools")
+    }
+
+    @Test
+    func `open code self hold tools rewrite plugin variant`() throws {
+        let home = try makeFakeHome(detectedDirs: [])
+        defer { try? FileManager.default.removeItem(at: home) }
+        let installer = HookInstaller(cliPath: "/usr/local/bin/adrafinil", homeRoot: home.path)
+
+        _ = try OpenCodeIntegration().install(HookContext(cliPath: "/usr/local/bin/adrafinil", homeRoot: home.path), dryRun: false)
+        #expect(installer.selfHoldToolsState(for: .openCode) == .notInstalled)
+
+        _ = try installer.installSelfHoldTools(for: .openCode)
+        let path = home.path + "/.config/opencode/plugins/adrafinil.ts"
+        let withTools = try String(contentsOfFile: path, encoding: .utf8)
+        #expect(withTools.contains("keep_awake"), "plugin should expose the self-hold tool")
+        #expect(withTools.contains("release_awake"), "plugin should expose the release tool")
+        #expect(withTools.contains("awake_status"), "plugin should expose the status tool")
+        #expect(installer.selfHoldToolsState(for: .openCode) == .installed)
+
+        _ = try installer.uninstallSelfHoldTools(for: .openCode)
+        let plain = try String(contentsOfFile: path, encoding: .utf8)
+        #expect(!plain.contains("keep_awake"), "uninstall should keep the hook but remove the self-hold tools")
+        #expect(installer.installState(for: .openCode) == .installed)
+        #expect(installer.selfHoldToolsState(for: .openCode) == .notInstalled)
     }
 
     @Test

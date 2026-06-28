@@ -19,9 +19,9 @@ struct InstallerView: View {
 
     @State private var detected: Set<AgentKind> = []
     @State private var selected: Set<AgentKind> = []
-    /// Which agents should also get Adrafinil's MCP self-hold tool. A separate decision from
+    /// Which agents should also get Adrafinil's explicit self-hold tools. A separate decision from
     /// `selected` (the session hook), mirroring Settings → Agents — defaults on for capable agents.
-    @State private var mcpSelected: Set<AgentKind> = []
+    @State private var selfHoldSelected: Set<AgentKind> = []
     @State private var step: Step = .helper
     @State private var helperErrors: [String] = []
     @State private var needsApproval = false
@@ -73,7 +73,7 @@ struct InstallerView: View {
         .onAppear {
             detected = Set(agentHooks.detectedAgents())
             selected = detected
-            mcpSelected = Set(detected.filter { agentHooks.mcpSupported(for: $0) })
+            selfHoldSelected = Set(detected.filter { agentHooks.selfHoldSupported(for: $0) })
             // Preview-only: seed a mid-install snapshot so the installing layout is inspectable.
             if isInstalling {
                 let ordered = AgentKind.allCases.filter { selected.contains($0) }
@@ -312,14 +312,14 @@ struct InstallerView: View {
                             AgentRow(
                                 kind: kind,
                                 isSelected: selected.contains(kind),
-                                mcpSupported: agentHooks.mcpSupported(for: kind),
-                                isMCPSelected: mcpSelected.contains(kind),
+                                selfHoldSupported: agentHooks.selfHoldSupported(for: kind),
+                                isSelfHoldSelected: selfHoldSelected.contains(kind),
                                 phase: isInstalling ? (phases[kind] ?? .pending) : nil,
                                 onToggle: { sel in
                                     if sel { selected.insert(kind) } else { selected.remove(kind) }
                                 },
-                                onToggleMCP: { sel in
-                                    if sel { mcpSelected.insert(kind) } else { mcpSelected.remove(kind) }
+                                onToggleSelfHold: { sel in
+                                    if sel { selfHoldSelected.insert(kind) } else { selfHoldSelected.remove(kind) }
                                 },
                             )
                         }
@@ -435,10 +435,10 @@ struct InstallerView: View {
             var ok = true
             do {
                 try agentHooks.install(for: agent)
-                // The MCP self-hold tool is a separate registration, only for capable agents the
-                // user left enabled — independent of the hook, but set up in the same beat.
-                if agentHooks.mcpSupported(for: agent), mcpSelected.contains(agent) {
-                    try agentHooks.installMCP(for: agent)
+                // The explicit self-hold tools are a separate capability, only for agents the user
+                // left enabled. They may be backed by MCP or an agent-native plugin surface.
+                if agentHooks.selfHoldSupported(for: agent), selfHoldSelected.contains(agent) {
+                    try agentHooks.installSelfHold(for: agent)
                 }
             } catch {
                 ok = false
@@ -458,18 +458,19 @@ struct InstallerView: View {
 }
 
 /// A detected-agent row. The top line connects the session hook (Adrafinil tracks when the agent
-/// works); MCP-capable agents get an indented sub-toggle for the self-hold tool, mirroring
-/// Settings → Agents so the two surfaces use identical language. Only shown for detected agents.
+/// works); self-hold-capable agents get an indented sub-toggle for the explicit hold tools,
+/// mirroring Settings → Agents so the two surfaces use identical language. Only shown for detected
+/// agents.
 struct AgentRow: View {
     let kind: AgentKind
     let isSelected: Bool
-    let mcpSupported: Bool
-    let isMCPSelected: Bool
+    let selfHoldSupported: Bool
+    let isSelfHoldSelected: Bool
     /// Non-nil once installation begins: the row shows live status instead of its toggles, and the
-    /// MCP sub-row collapses (its setup is folded into the single connecting beat).
+    /// self-hold sub-row collapses (its setup is folded into the single connecting beat).
     var phase: InstallerView.InstallPhase?
     let onToggle: (Bool) -> Void
-    let onToggleMCP: (Bool) -> Void
+    let onToggleSelfHold: (Bool) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.sm) {
@@ -479,7 +480,7 @@ struct AgentRow: View {
                 Spacer(minLength: Theme.Space.md)
                 trailing
             }
-            if mcpSupported, phase == nil { mcpSubRow }
+            if selfHoldSupported, phase == nil { selfHoldSubRow }
         }
         .padding(.horizontal, Theme.Space.md)
         .padding(.vertical, Theme.Space.sm)
@@ -520,20 +521,20 @@ struct AgentRow: View {
         }
     }
 
-    /// Indented secondary control: registers Adrafinil's MCP self-hold tool. Disabled (and dimmed)
-    /// until the agent is connected above — MCP without a connection isn't a meaningful setup choice.
-    private var mcpSubRow: some View {
+    /// Indented secondary control: registers Adrafinil's explicit self-hold tools. Disabled (and
+    /// dimmed) until the agent is connected above.
+    private var selfHoldSubRow: some View {
         HStack(spacing: Theme.Space.md) {
             VStack(alignment: .leading, spacing: 1) {
                 Text("Let it keep your Mac awake on its own")
                     .font(.subheadline)
-                Text("Adds Adrafinil as an MCP tool in \(kind.displayName), so it can keep your Mac awake for work that runs past its reply.")
+                Text(selfHoldDescription)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: Theme.Space.md)
-            Toggle("", isOn: Binding(get: { isMCPSelected }, set: { onToggleMCP($0) }))
+            Toggle("", isOn: Binding(get: { isSelfHoldSelected }, set: { onToggleSelfHold($0) }))
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.small)
@@ -541,6 +542,13 @@ struct AgentRow: View {
         .padding(.leading, Theme.Space.md)
         .disabled(!isSelected)
         .opacity(isSelected ? 1 : 0.45)
+    }
+
+    private var selfHoldDescription: String {
+        if kind == .openCode {
+            return "Adds Adrafinil's keep-awake tools to \(kind.displayName)'s plugin, so it can keep your Mac awake for work that runs past its reply."
+        }
+        return "Adds Adrafinil as an MCP tool in \(kind.displayName), so it can keep your Mac awake for work that runs past its reply."
     }
 }
 

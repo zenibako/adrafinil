@@ -13,12 +13,13 @@ protocol AgentHooksProviding {
     /// Reveals the agent's hook config (or its parent dir) in Finder.
     func revealConfig(for kind: AgentKind)
 
-    // MCP server registration — a separate capability from hooks. Hooks track when an agent works;
-    // the MCP server lets it deliberately hold sleep past its turn. Only verified agents support it.
-    func mcpSupported(for kind: AgentKind) -> Bool
-    func mcpState(for kind: AgentKind) -> HookInstallState
-    func installMCP(for kind: AgentKind) throws
-    func uninstallMCP(for kind: AgentKind) throws
+    // Explicit self-hold tools — a separate capability from hooks. Hooks track when an agent works;
+    // self-hold tools let it deliberately keep sleep blocked past its turn, whether via MCP or a
+    // native agent plugin surface.
+    func selfHoldSupported(for kind: AgentKind) -> Bool
+    func selfHoldState(for kind: AgentKind) -> HookInstallState
+    func installSelfHold(for kind: AgentKind) throws
+    func uninstallSelfHold(for kind: AgentKind) throws
 }
 
 @MainActor
@@ -40,17 +41,17 @@ struct LiveAgentHooksProvider: AgentHooksProviding {
         try installer.uninstall(for: kind)
     }
 
-    func mcpSupported(for kind: AgentKind) -> Bool {
-        installer.supportsMCP(for: kind)
+    func selfHoldSupported(for kind: AgentKind) -> Bool {
+        installer.supportsSelfHoldTools(for: kind)
     }
-    func mcpState(for kind: AgentKind) -> HookInstallState {
-        installer.mcpState(for: kind)
+    func selfHoldState(for kind: AgentKind) -> HookInstallState {
+        installer.selfHoldToolsState(for: kind)
     }
-    func installMCP(for kind: AgentKind) throws {
-        try installer.installMCP(for: kind)
+    func installSelfHold(for kind: AgentKind) throws {
+        try installer.installSelfHoldTools(for: kind)
     }
-    func uninstallMCP(for kind: AgentKind) throws {
-        try installer.uninstallMCP(for: kind)
+    func uninstallSelfHold(for kind: AgentKind) throws {
+        try installer.uninstallSelfHoldTools(for: kind)
     }
 
     func revealConfig(for kind: AgentKind) {
@@ -75,14 +76,14 @@ struct LiveAgentHooksProvider: AgentHooksProviding {
     @MainActor
     final class PreviewAgentHooksProvider: AgentHooksProviding {
         private var states: [(kind: AgentKind, state: HookInstallState)]
-        /// MCP registration state per agent, mirroring the live installer's separate capability.
-        private var mcpStates: [AgentKind: HookInstallState] = [
+        /// Self-hold tool state per agent, mirroring the live installer's separate capability.
+        private var selfHoldStates: [AgentKind: HookInstallState] = [
             .claudeCode: .installed,
+            .openCode: .installed,
             .geminiCLI: .notInstalled,
         ]
-        /// Agents the preview reports as MCP-capable (matches the device-verified set in the shared
-        /// package — Cursor/Gemini are gated off until verified, so only Claude Code qualifies).
-        private let mcpCapable: Set<AgentKind> = [.claudeCode]
+        /// Agents the preview reports as self-hold capable.
+        private let selfHoldCapable: Set<AgentKind> = [.claudeCode, .openCode]
 
         init(_ states: [(AgentKind, HookInstallState)] = PreviewAgentHooksProvider.defaultStates) {
             self.states = states.map { (kind: $0.0, state: $0.1) }
@@ -110,17 +111,17 @@ struct LiveAgentHooksProvider: AgentHooksProviding {
         }
         func revealConfig(for _: AgentKind) {}
 
-        func mcpSupported(for kind: AgentKind) -> Bool {
-            mcpCapable.contains(kind)
+        func selfHoldSupported(for kind: AgentKind) -> Bool {
+            selfHoldCapable.contains(kind)
         }
-        func mcpState(for kind: AgentKind) -> HookInstallState {
-            mcpStates[kind] ?? .notInstalled
+        func selfHoldState(for kind: AgentKind) -> HookInstallState {
+            selfHoldStates[kind] ?? .notInstalled
         }
-        func installMCP(for kind: AgentKind) throws {
-            mcpStates[kind] = .installed
+        func installSelfHold(for kind: AgentKind) throws {
+            selfHoldStates[kind] = .installed
         }
-        func uninstallMCP(for kind: AgentKind) throws {
-            mcpStates[kind] = .notInstalled
+        func uninstallSelfHold(for kind: AgentKind) throws {
+            selfHoldStates[kind] = .notInstalled
         }
 
         private func setState(_ state: HookInstallState, for kind: AgentKind) {

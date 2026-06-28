@@ -69,12 +69,21 @@ protocol AgentIntegration {
     /// above — hooks track when the agent is working; the MCP server lets the agent deliberately
     /// hold sleep past its turn. Only agents whose MCP config format we've verified return a shape.
     func mcpShape(_ ctx: HookContext) -> MCPServerShape?
+
+    /// How this agent exposes Adrafinil's explicit self-hold actions (`keep_awake` / release /
+    /// status), or nil if it has no verified path. By default this follows `mcpShape`, but agents
+    /// like OpenCode can override it with a native plugin-based implementation.
+    func selfHoldShape(_ ctx: HookContext) -> SelfHoldShape?
 }
 
 extension AgentIntegration {
     /// Default: no MCP support. Agents override this once their config format is device-verified.
     func mcpShape(_: HookContext) -> MCPServerShape? {
         nil
+    }
+
+    func selfHoldShape(_ ctx: HookContext) -> SelfHoldShape? {
+        mcpShape(ctx).map(SelfHoldShape.init)
     }
 }
 

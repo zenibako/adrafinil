@@ -257,7 +257,7 @@ struct AgentsSettingsTab: View {
             } header: {
                 Text("Your agents")
             } footer: {
-                Text("Turn an agent on and Adrafinil keeps your Mac awake while it's working, then lets it sleep again when the agent stops. Turn it off to disconnect. Some agents can also keep your Mac awake on their own — that adds Adrafinil as an MCP tool they can call.")
+                Text("Turn an agent on and Adrafinil keeps your Mac awake while it's working, then lets it sleep again when the agent stops. Turn it off to disconnect. Some agents can also keep your Mac awake on their own through Adrafinil's explicit self-hold tools.")
             }
 
             Section {
@@ -280,8 +280,8 @@ struct AgentsSettingsTab: View {
             AgentRowModel(
                 kind: kind,
                 installState: agentHooks.installState(for: kind),
-                mcpSupported: agentHooks.mcpSupported(for: kind),
-                mcpState: agentHooks.mcpState(for: kind),
+                selfHoldSupported: agentHooks.selfHoldSupported(for: kind),
+                selfHoldState: agentHooks.selfHoldState(for: kind),
             )
         }
     }
@@ -291,10 +291,10 @@ struct AgentsSettingsTab: View {
 struct AgentRowModel: Identifiable {
     let kind: AgentKind
     var installState: HookInstallState
-    /// Whether this agent can host Adrafinil's MCP hold tool (verified agents only).
-    var mcpSupported: Bool
-    /// Registration state of the MCP hold tool, independent of the hook `installState`.
-    var mcpState: HookInstallState
+    /// Whether this agent can host Adrafinil's explicit self-hold tools.
+    var selfHoldSupported: Bool
+    /// Registration state of those self-hold tools, independent of the hook `installState`.
+    var selfHoldState: HookInstallState
     var id: AgentKind {
         kind
     }
@@ -308,8 +308,8 @@ private struct AgentInstallRow: View {
     private var isInstalled: Bool {
         model.installState == .installed
     }
-    private var mcpInstalled: Bool {
-        model.mcpState == .installed
+    private var selfHoldInstalled: Bool {
+        model.selfHoldState == .installed
     }
 
     var body: some View {
@@ -346,7 +346,7 @@ private struct AgentInstallRow: View {
             if model.installState == .modifiedExternally { reconnectNote }
             if model.installState == .configUnreadable { unreadableNote }
 
-            if model.mcpSupported { mcpToggle }
+            if model.selfHoldSupported { selfHoldToggle }
         }
     }
 
@@ -378,15 +378,14 @@ private struct AgentInstallRow: View {
         }
     }
 
-    /// Secondary, indented control: registers Adrafinil's MCP hold tool with this agent so it can
-    /// keep the Mac awake on its own. Independent of the hook toggle above — an agent can have the
-    /// hold tool without session tracking, or vice versa.
-    private var mcpToggle: some View {
+    /// Secondary, indented control: registers Adrafinil's explicit self-hold tools with this agent
+    /// so it can keep the Mac awake on its own.
+    private var selfHoldToggle: some View {
         HStack(spacing: Theme.Space.md) {
             VStack(alignment: .leading, spacing: 1) {
                 Text("Let it keep your Mac awake on its own")
                     .font(.subheadline)
-                Text("Adds Adrafinil as an MCP tool in \(model.kind.displayName), so the agent can keep your Mac awake for work that runs past its reply.")
+                Text(selfHoldDescription)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -394,12 +393,12 @@ private struct AgentInstallRow: View {
             Spacer(minLength: Theme.Space.md)
 
             Toggle("", isOn: Binding(
-                get: { mcpInstalled },
+                get: { selfHoldInstalled },
                 set: { newValue in
                     if newValue {
-                        try? agentHooks.installMCP(for: model.kind)
+                        try? agentHooks.installSelfHold(for: model.kind)
                     } else {
-                        try? agentHooks.uninstallMCP(for: model.kind)
+                        try? agentHooks.uninstallSelfHold(for: model.kind)
                     }
                     onChange()
                 },
@@ -409,6 +408,13 @@ private struct AgentInstallRow: View {
             .controlSize(.small)
         }
         .padding(.leading, Theme.Space.md)
+    }
+
+    private var selfHoldDescription: String {
+        if model.kind == .openCode {
+            return "Adds Adrafinil's keep-awake tools to \(model.kind.displayName)'s plugin, so the agent can keep your Mac awake for work that runs past its reply."
+        }
+        return "Adds Adrafinil as an MCP tool in \(model.kind.displayName), so the agent can keep your Mac awake for work that runs past its reply."
     }
 
     /// Only the two states the toggle can't convey on its own get a chip: a reassuring "Connected"

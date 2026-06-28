@@ -99,13 +99,13 @@ struct LiveSetupProvider: SetupProviding {
             } catch {
                 issues.append("\(kind.displayName): \(error.localizedDescription)")
             }
-            // Also pull our MCP server from agents that have it, so we don't leave an `adrafinil`
-            // entry pointing at a CLI we're about to delete. No-op for agents without MCP support.
+            // Also pull our explicit self-hold tools from agents that have them, so we don't leave
+            // an `adrafinil` entry pointing at a CLI we're about to delete. No-op for unsupported agents.
             do {
-                _ = try installer.uninstallMCP(for: kind)
+                _ = try installer.uninstallSelfHoldTools(for: kind)
             } catch HookInstaller.SkipReason.notInstalled {
             } catch {
-                issues.append("\(kind.displayName) MCP entry: \(error.localizedDescription)")
+                issues.append("\(kind.displayName) self-hold tools: \(error.localizedDescription)")
             }
         }
 

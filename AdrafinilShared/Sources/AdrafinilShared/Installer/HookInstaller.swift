@@ -122,4 +122,35 @@ public struct HookInstaller {
     public func mcpState(for agent: AgentKind) -> HookInstallState {
         AgentIntegrations.integration(for: agent).mcpShape(context)?.installState() ?? .notInstalled
     }
+
+    // MARK: - Agent self-hold tools
+
+    /// Whether Adrafinil knows how to expose explicit self-hold tools in `agent`, whether via MCP
+    /// or an agent-native plugin mechanism.
+    public func supportsSelfHoldTools(for agent: AgentKind) -> Bool {
+        AgentIntegrations.integration(for: agent).selfHoldShape(context) != nil
+    }
+
+    /// Installs Adrafinil's explicit self-hold tools for `agent`.
+    @discardableResult
+    public func installSelfHoldTools(for agent: AgentKind, dryRun: Bool = false) throws -> InstallResult {
+        guard let shape = AgentIntegrations.integration(for: agent).selfHoldShape(context) else {
+            throw SkipReason.unsupportedHere("Self-hold tools not supported for \(agent.rawValue)")
+        }
+        return try shape.install(dryRun: dryRun)
+    }
+
+    /// Removes Adrafinil's explicit self-hold tools from `agent`. A no-op for unsupported agents.
+    @discardableResult
+    public func uninstallSelfHoldTools(for agent: AgentKind, dryRun: Bool = false) throws -> InstallResult {
+        guard let shape = AgentIntegrations.integration(for: agent).selfHoldShape(context) else {
+            return InstallResult(summary: "nothing to remove", diff: "(unchanged)")
+        }
+        return try shape.uninstall(dryRun: dryRun)
+    }
+
+    /// Self-hold tool installation state for `agent`.
+    public func selfHoldToolsState(for agent: AgentKind) -> HookInstallState {
+        AgentIntegrations.integration(for: agent).selfHoldShape(context)?.installState() ?? .notInstalled
+    }
 }
